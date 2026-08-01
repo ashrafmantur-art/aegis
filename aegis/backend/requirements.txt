@@ -1,0 +1,59 @@
+# ==== Core API ====
+# Upper bound on fastapi is deliberate: unbounded `>=0.115` resolves to
+# whatever the newest release is on install day, and as of this pin,
+# fastapi>=0.130 pulls in a Starlette major version with materially
+# different router internals (app.routes no longer flattens included
+# sub-routers into individual APIRoute entries). Real request dispatch
+# still worked fine when this was tested against fastapi 0.140/starlette
+# 1.3.1, but anything that introspects app.routes (tooling, some test
+# patterns) would break, and there's no guarantee a *future* release in
+# that line stays dispatch-compatible either. Verified working end-to-end
+# against fastapi 0.119.1 / starlette 0.48.0 -- bump this deliberately,
+# not by drift.
+fastapi>=0.115,<0.120
+uvicorn[standard]>=0.34
+pydantic>=2.9
+pydantic-settings>=2.6
+python-multipart>=0.0.19
+
+# ==== Database ====
+sqlalchemy>=2.0
+alembic>=1.14
+psycopg2-binary>=2.9
+
+# ==== Auth / Security ====
+python-jose[cryptography]>=3.3
+passlib[bcrypt]>=1.7.4
+bcrypt<4.1.0
+# ^ passlib 1.7.4 breaks on bcrypt>=4.1 (removed internal attr passlib reads).
+#   Pin bcrypt below 4.1 until passlib ships a fix.
+email-validator>=2.2
+
+# ==== Background jobs (Phase 4: Celery worker, see app/tasks/) ====
+redis>=5.2
+celery>=5.4
+
+# ==== Rate limiting (Phase 4, see app/core/rate_limit.py) ====
+slowapi>=0.1.9
+
+# ==== Static analysis & ML (Phase 2) ====
+pefile>=2024.8.26
+lief>=0.15.1
+python-magic>=0.4.27
+# ^ Windows only: python-magic wraps libmagic, which isn't present on
+#   Windows by default. If `import magic` fails on Windows, swap this line
+#   for `python-magic-bin>=0.4.14` instead (bundles libmagic for you).
+#   feature_extractor.py degrades gracefully either way (file_type falls
+#   back to extension-based detection), so this is optional, not blocking.
+numpy>=2.1
+pandas>=2.2
+scikit-learn>=1.5
+xgboost>=2.1
+joblib>=1.4
+yara-python>=4.5
+
+# ==== Utilities ====
+python-dotenv>=1.0
+
+# After your first successful install, freeze exact versions for
+# reproducibility:  pip freeze > requirements.lock.txt

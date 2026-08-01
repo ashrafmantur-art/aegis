@@ -1,0 +1,55 @@
+# Production image -- multi-stage to keep the final image free of build
+# tooling (gcc, headers) that requirements.txt needs only to *install*,
+# not to run. For local development, use the plain Dockerfile (via
+# docker-compose.yml), which bind-mounts source and runs --reload;
+# this one is for docker-compose.prod.yml / a real deployment.
+
+# ---- Stage 1: build a wheel cache with all compiled deps -------------------
+FROM python:3.11-slim AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+
+# ---- Stage 2: slim runtime image -------------------------------------------
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+# Runtime-only system libs (no compilers) -- libpq5 not libpq-dev,
+# libmagic1 for python-magic, libgomp1 for xgboost's OpenMP dependency.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    libmagic1 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 aegis
+
+COPY --from=builder /wheels /wheels
+COPY requirements.txt .
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
+    && rm -rf /wheels
+
+COPY . .
+RUN mkdir -p uploads && chown -R aegis:aegis /app
+
+USER aegis
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=10 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)" || exit 1
+
+# 4 workers is a reasonable default for a small VM; tune via WEB_CONCURRENCY
+# to match actual core count in your environment. No --reload in production.
+ENV WEB_CONCURRENCY=4
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY}"]

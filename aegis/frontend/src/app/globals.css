@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: "Space Grotesk", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 178, 255, 0.25) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(139, 178, 255, 0.25);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 178, 255, 0.45);
+}
+
+html,
+body {
+  background-color: #080b14;
+  color: #e7ecfb;
+}
+
+body {
+  font-family: var(--font-body);
+  background-image:
+    var(--tw-gradient-stops),
+    radial-gradient(60% 50% at 50% 0%, rgba(62, 123, 250, 0.14) 0%, rgba(8, 11, 20, 0) 70%);
+}
+
+/* Visible keyboard focus everywhere -- accessibility floor, not optional. */
+:focus-visible {
+  outline: 2px solid #3e7bfa;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+/* Glassmorphism panel system -- the one visual language every surface in */
+/* the app (cards, sidebar, topbar, modals) is built from.                */
+/* ---------------------------------------------------------------------- */
+.glass-panel {
+  background: linear-gradient(180deg, rgba(20, 28, 51, 0.72) 0%, rgba(15, 21, 38, 0.72) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(139, 178, 255, 0.14);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45);
+}
+
+.glass-panel-strong {
+  background: rgba(15, 21, 38, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(139, 178, 255, 0.18);
+}
+
+.neon-border-signal {
+  border: 1px solid rgba(62, 123, 250, 0.45);
+  box-shadow: 0 0 0 1px rgba(62, 123, 250, 0.08) inset, 0 0 24px 0 rgba(62, 123, 250, 0.22);
+}
+
+.neon-border-ultraviolet {
+  border: 1px solid rgba(155, 92, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(155, 92, 255, 0.08) inset, 0 0 24px 0 rgba(155, 92, 255, 0.22);
+}
+
+.neon-text-gradient {
+  background: linear-gradient(90deg, #6fa0ff 0%, #9b5cff 55%, #b98cff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hex-grid-bg {
+  background-image: var(--tw-hex-grid, none);
+}
+
+/* Subtle animated grid used behind dashboard canvases -- evokes a HUD /
+   forensic scan surface without being distracting. */
+.bg-grid-overlay {
+  background-image:
+    linear-gradient(rgba(139, 178, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139, 178, 255, 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}

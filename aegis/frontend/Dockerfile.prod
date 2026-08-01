@@ -1,0 +1,44 @@
+# Production image -- multi-stage, ships only the standalone Next.js
+# server output (see next.config.mjs's `output: "standalone"`), not
+# node_modules or source. For local development, use the plain Dockerfile
+# (via docker-compose.yml), which runs `npm run dev` with hot reload;
+# this one is for docker-compose.prod.yml / a real deployment.
+
+# ---- Stage 1: install deps --------------------------------------------------
+FROM node:20-slim AS deps
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+# `package-lock.json*` (glob) copies the lockfile if present without
+# failing the build if it isn't -- no lockfile is committed yet (see
+# .gitignore).
+COPY package.json package-lock.json* ./
+RUN npm install
+
+# ---- Stage 2: build ----------------------------------------------------------
+FROM node:20-slim AS builder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+# NEXT_PUBLIC_API_URL must be baked in at build time (it's inlined into
+# client-side JS by Next.js) -- pass it as a build arg pointing at the
+# real public API origin, e.g. https://api.your-domain.com
+ARG NEXT_PUBLIC_API_URL=""
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+RUN npm run build
+
+# ---- Stage 3: minimal runtime ------------------------------------------------
+FROM node:20-slim AS runner
+WORKDIR /app
+
+RUN useradd --create-home --uid 1000 aegis
+ENV NODE_ENV=production
+
+COPY --from=builder /app/public ./public
+COPY --from=builder --chown=aegis:aegis /app/.next/standalone ./
+COPY --from=builder --chown=aegis:aegis /app/.next/static ./.next/static
+
+USER aegis
+
+EXPOSE 3000
+CMD ["node", "server.js"]

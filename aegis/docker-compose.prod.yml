@@ -1,0 +1,104 @@
+# Production compose file -- intentionally NOT an override of
+# docker-compose.yml (Compose merges list fields like `volumes` by
+# concatenation, not replacement, which makes "un-mounting" the dev bind
+# mounts from an override file unreliable). Run this one on its own:
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env up --build -d
+#
+# Differences from docker-compose.yml (dev):
+#   - Builds from Dockerfile.prod (multi-stage, no build tools/dev deps
+#     in the final image, runs as a non-root user)
+#   - No source bind-mounts -- the image is the deployable artifact
+#   - No --reload / npm run dev -- real production servers
+#   - Ports bound to 127.0.0.1 only; put a reverse proxy (Caddy/Nginx/
+#     Traefik) in front for TLS and the public listener -- see
+#     DEPLOYMENT.md
+#
+# See DEPLOYMENT.md for the full walkthrough (env vars, migrations,
+# creating the first admin user, etc.)
+#
+# `name:` pins this to a project distinct from docker-compose.yml's
+# ("aegis-ai") so the two never share volumes if both are ever run from
+# the same checkout.
+name: aegis-ai-prod
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    # No host port published -- only `backend`/`celery_worker` (on the
+    # same compose network) need to reach it.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploaded_files:/app/uploads
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENVIRONMENT: production
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploaded_files:/app/uploads
+    command: celery -A app.core.celery_app worker --loglevel=info --concurrency=2
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  postgres_data:
+  uploaded_files:

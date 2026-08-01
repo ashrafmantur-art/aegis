@@ -1,0 +1,120 @@
+# Local development stack: Postgres, Redis, FastAPI backend (hot-reload),
+# a Celery worker, and the Next.js frontend (hot-reload).
+#
+#   cp .env.example .env   # only if you don't already have a .env
+#   docker compose up --build
+#
+# API:      http://localhost:8000  (docs at /docs)
+# Frontend: http://localhost:3000
+#
+# `name:` below pins the Compose project name explicitly instead of
+# letting it default to the folder name. This matters for two reasons:
+#   1. It keeps the named volume below (postgres_data) at a fixed,
+#      predictable identity (aegis-ai_postgres_data) regardless of what
+#      the checkout folder is called, and separate from
+#      docker-compose.prod.yml's own project (see that file).
+#   2. If you hit Postgres auth errors after fixing .env, it's almost
+#      always because an OLD volume from an earlier failed run (e.g.
+#      started before POSTGRES_PASSWORD was set) already exists with
+#      different/empty credentials baked in -- Postgres only runs its
+#      init script once, on a brand-new empty volume. Run
+#      `docker compose down -v` once to drop it and start clean.
+name: aegis-ai
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aegis_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: aegis_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build:
+      context: ./backend
+    container_name: aegis_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  celery_worker:
+    build:
+      context: ./backend
+    container_name: aegis_celery_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    # --concurrency=2: static analysis is CPU-bound (pefile/lief parsing),
+    # so keep this close to available cores rather than Celery's default
+    # (which scales off cores automatically anyway, but explicit is safer
+    # inside a container's cgroup limits than assumed autodetection).
+    command: celery -A app.core.celery_app worker --loglevel=info --concurrency=2
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: aegis_frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_ORIGIN: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+
+volumes:
+  postgres_data:

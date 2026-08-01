@@ -1,0 +1,38 @@
+# frontend/.dockerignore
+# This directory (./frontend) is the build context for frontend/Dockerfile
+# and frontend/Dockerfile.prod.
+#
+# THIS FILE MATTERS A LOT HERE: frontend/Dockerfile runs `npm install`
+# *inside* the Linux image, then `COPY . .` copies the rest of the build
+# context on top. Without this file, if node_modules/.next already exist
+# on your host (they do -- you ran `npm install` / `npm run build`
+# locally on Windows), that COPY overwrites the container's freshly
+# installed Linux node_modules with your Windows-built one. Next.js's
+# SWC compiler ships platform-specific native binaries
+# (@next/swc-win32-x64-msvc vs @next/swc-linux-x64-gnu), so a
+# Windows-built node_modules simply cannot run inside the Linux
+# container -- this alone is enough to make the frontend container fail
+# to start or crash-loop.
+
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Env / secrets -- BACKEND_ORIGIN/NEXT_PUBLIC_API_URL are injected by
+# docker-compose (environment: / build args), never read from a file
+# baked into the image.
+.env
+.env.local
+.env*.local
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

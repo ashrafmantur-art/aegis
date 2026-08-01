@@ -1,0 +1,90 @@
+name: CI
+
+# Runs on every push and PR touching backend/ or frontend/ -- deliberately
+# scoped (paths filters below) so an unrelated README edit doesn't spin up
+# both jobs for nothing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (compile + unit tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install system deps for pefile/lief/yara/magic
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libmagic1
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Compile-check every module (catches syntax errors fast)
+        run: |
+          python -c "
+          import py_compile, subprocess, sys
+          files = subprocess.run(['find', '.', '-name', '*.py'], capture_output=True, text=True).stdout.splitlines()
+          files = [f for f in files if '__pycache__' not in f]
+          errors = 0
+          for f in files:
+              try:
+                  py_compile.compile(f, doraise=True)
+              except py_compile.PyCompileError as e:
+                  print('SYNTAX ERROR:', f); print(e); errors += 1
+          print(f'Checked {len(files)} files, {errors} errors')
+          sys.exit(1 if errors else 0)
+          "
+
+      - name: Run unit tests
+        env:
+          # Unit tests never touch a real database (see tests/conftest.py) --
+          # this is just to satisfy Settings' required fields at import time.
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+          ENVIRONMENT: test
+          RATE_LIMIT_ENABLED: "false"
+        run: pytest -v --cov=app --cov=ml --cov-report=term-missing
+
+  frontend:
+    name: Frontend (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build (type-checks + bundles the whole app)
+        # NEXT_PUBLIC_API_URL isn't needed for the build itself (only at
+        # runtime, in the browser), but next.config.mjs's rewrite needs a
+        # BACKEND_ORIGIN present at build time in some Next.js versions --
+        # harmless placeholder since no requests are actually made here.
+        env:
+          BACKEND_ORIGIN: http://localhost:8000
+        run: npm run build

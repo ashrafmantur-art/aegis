@@ -1,0 +1,43 @@
+# backend/.dockerignore
+# This directory (./backend) is the build context for backend/Dockerfile
+# and backend/Dockerfile.prod. Without this file, `COPY . .` in those
+# Dockerfiles picks up whatever happens to exist on YOUR machine --
+# including a local virtualenv, __pycache__, or a stray .env -- which
+# bloats/slows the build and can ship machine-specific junk into the image.
+
+# Virtual environments -- the image installs its own deps from
+# requirements.txt; a host venv is irrelevant (and can be large) inside it.
+.venv/
+venv/
+env/
+ENV/
+
+# Python bytecode / caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Env / secrets -- real values are injected by docker-compose's
+# `env_file: .env` at container start, never baked into the image.
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and local upload artifacts (recreated at runtime by
+# app/services/file_storage.py; no need to ship what's on your machine)
+*.log
+uploads/
